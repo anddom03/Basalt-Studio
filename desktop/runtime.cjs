@@ -6,20 +6,32 @@ const { promisify } = require("node:util");
 const execute = promisify(execFile);
 const { download, extract, space } = require("./download.cjs");
 
-const version = "0.11.0";
-const folder = "basalt-v" + version + "-windows-x64";
-const dependencies = [
+// Engine builds come from this repository, including newer ones found later.
+const repo = "jesdga95/basalt";
+// The first entry is recommended and used for new installations.
+const pinned = [
   {
-    file: "Basalt.zip",
-    url:
-      "https://github.com/jesdga95/basalt/releases/download/v" +
-      version +
-      "/" +
-      folder +
-      ".zip",
+    version: "0.11.0",
     bytes: 106434979,
     sha256: "9858b53058cb57808cb44b49049cc90360767dee3efe430eceeefa06fdb1db65",
   },
+  {
+    version: "0.10.0",
+    bytes: 98286673,
+    sha256: "4b73a23ae413702caa71bf60c27fcbc089a5cdb1756b135b4dc9d1ab848a19b6",
+  },
+  {
+    version: "0.9.0",
+    bytes: 96839802,
+    sha256: "7fef245fec8d8a5e75df2b5723fc55007305eed248485e1001aec667b23b5685",
+  },
+];
+const version = pinned[0].version;
+const versions = pinned.map((release) => release.version);
+const folderFor = (v) => "basalt-v" + v + "-windows-x64";
+const folder = folderFor(version);
+// Every engine version uses the same cuBLAS and uv builds.
+const shared = [
   {
     file: "cuBLAS.zip",
     url: "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.1.0.3-archive.zip",
@@ -33,8 +45,7 @@ const dependencies = [
     sha256: "bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3",
   },
 ];
-const selectors = [
-  (s) => (s.startsWith(folder + "/") ? s.slice(folder.length + 1) : null),
+const sharedSelectors = [
   (s) =>
     s.endsWith("/LICENSE")
       ? "cuBLAS-LICENSE.txt"
@@ -125,45 +136,40 @@ function terminate(child) {
   child.kill();
 }
 
-// Earlier releases that stay installable: version -> [zip bytes, sha256].
-const legacy = {
-  "0.10.0": [
-    98286673,
-    "4b73a23ae413702caa71bf60c27fcbc089a5cdb1756b135b4dc9d1ab848a19b6",
-  ],
-  "0.9.0": [
-    96839802,
-    "7fef245fec8d8a5e75df2b5723fc55007305eed248485e1001aec667b23b5685",
-  ],
-};
-const versions = [version, ...Object.keys(legacy)];
+// Newer releases found on GitHub. See engine-updates.cjs.
+let found = [];
+function setFound(releases) {
+  found = releases;
+}
 function releaseFor(selected) {
-  if (!versions.includes(selected)) throw Error("Unknown Basalt version.");
-  if (selected === version) return { folder, dependencies, selectors };
-  const [bytes, sha256] = legacy[selected];
-  const name = "basalt-v" + selected + "-windows-x64";
+  const release = [...pinned, ...found].find((r) => r.version === selected);
+  if (!release) throw Error("Unknown Basalt version.");
+  const name = folderFor(selected);
   return {
     folder: name,
     dependencies: [
       {
         file: "Basalt.zip",
         url:
-          "https://github.com/jesdga95/basalt/releases/download/v" +
+          "https://github.com/" +
+          repo +
+          "/releases/download/v" +
           selected +
           "/" +
           name +
           ".zip",
-        bytes,
-        sha256,
+        bytes: release.bytes,
+        sha256: release.sha256,
       },
-      ...dependencies.slice(1),
+      ...shared,
     ],
     selectors: [
       (s) => (s.startsWith(name + "/") ? s.slice(name.length + 1) : null),
-      ...selectors.slice(1),
+      ...sharedSelectors,
     ],
   };
 }
+const { dependencies, selectors } = releaseFor(version);
 async function install(root, signal, report, selected = version) {
   const { dependencies, selectors } = releaseFor(selected);
   await fs.promises.mkdir(root, { recursive: true });
@@ -279,7 +285,10 @@ async function hardware() {
   return { gpus, total: os.totalmem(), free: os.freemem(), time: Date.now() };
 }
 module.exports = {
+  repo,
   versions,
+  folderFor,
+  setFound,
   releaseFor,
   version,
   folder,

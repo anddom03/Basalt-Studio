@@ -94,10 +94,24 @@ export function Preferences({ prefs, setPrefs, s, run, notice, disabled }) {
         </div>
       </section>
       <section className="st-card">
+        <h2>Experimental</h2>
+        {toggle(
+          "Leave more free RAM for Mistral 5 Nano",
+          prefs.spareRam,
+          (spareRam) => setPrefs({ spareRam }),
+        )}
+        <div className="small">
+          May help if Mistral 5 Nano stops with a low RAM error after a few
+          replies. This is a Basalt engine problem on PCs where the model does
+          not fit in memory. Replies can be slower. Other models are not
+          affected. Applies the next time you load the model.
+        </div>
+      </section>
+      <section className="st-card">
         <h2>Studio updates</h2>
         {toggle(
           "Check GitHub at startup and once a day",
-          prefs.autoUpdates !== false,
+          prefs.autoUpdates,
           (autoUpdates) => setPrefs({ autoUpdates }),
         )}
         <div className="small">

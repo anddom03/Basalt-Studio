@@ -1,5 +1,21 @@
 # Verification notes
 
+## Release 1.0.9
+
+The packaged 1.0.9 builds ran on GitHub's Windows runners, which have no NVIDIA GPU. A fresh portable copy created `Basalt Models` beside the executable, saved a small synthetic download there and found it again after the whole folder was moved. A portable 1.0.8 profile with a real Basalt 0.10.0 installation, a synthetic pack and a chat kept all three after switching to portable 1.0.9. Studio then found Basalt 0.11.0 through the GitHub API, installed it beside 0.10.0 and switched to it. Portable 1.0.8 could still open that profile. The 0.11.0 installation passed the scripted engine smoke test in `tests/windows.cjs`. The 1.0.9 installer upgraded 1.0.8, kept the default model folder and an explicit choice to check for updates, and uninstalled cleanly.
+
+A simulated later engine release, built by renaming the 0.11.0 archive, was discovered, installed and still selected after a restart. No real release after 0.11.0 exists yet, so compatibility with later engines is unknown.
+
+On Linux, the core tests passed against the Basalt 0.10.0 and 0.11.0 releases with their scripted engine. Chromium UI journeys, the packaged Electron test and the router test on 0.11.0 also passed.
+
+On a Windows 11 PC with an RTX 5090 and driver 621.47, a portable build of the same source downloaded the 13.4 GiB Gemma 4 12B pack into its own `Basalt Models` folder. Opened with a copy of a portable 1.0.8 profile, it kept the chosen model folder and the installed Basalt 0.10.0. It then installed 0.11.0 from Settings and kept it selected after a restart. The memory plan, loading, a chat reply and the benchmark worked on both engines, at 297 tokens per second on 0.10.0 and 299 on 0.11.0.
+
+On the same PC, which has 32 GB of RAM, long Mistral 5 Nano chats fail in Basalt itself. Without a workaround, chats stopped at the third or fourth message on both 0.10.0 and 0.11.0, and the same failure occurred when the engine ran without Studio. Performance counters showed the Windows file cache growing to 7 GB while experts were read from the SSD, until Basalt's RAM guard refused every request.
+
+The experimental setting **Leave more free RAM for Mistral 5 Nano** is off by default. With it on, Studio passes Basalt a smaller expert RAM budget and keeps the 2048 MiB guard. In the same scripted chat on 0.10.0, all 30 messages were answered with the setting on, including after a restart, and the third failed with it off. On 0.11.0 with the setting on, all 24 messages sent before the test's time limit were answered. Free RAM sampled after each reply stayed above 3 GB. Most replies started in under a second. Long pastes, the first message after a restart and some messages late in the chat paused for 15 to 21 seconds. The speed cost of the final budget was not measured against an unmodified run.
+
+Muse Glimmer 1.5 and Qwen4 35B A3B each loaded with Vision on, answered chat, code and image questions, and passed regenerate, stop, reasoning effort and benchmark checks on 0.11.0. Gemma 4 and Muse were served together: a request without the key was refused, and with authentication off the OpenAI and Anthropic endpoints, a tool call, model switching and unload worked. Refresh API and switching between 0.10.0 and 0.11.0 also worked. The full-context and low-memory messages both appeared as intended. Multiple GPUs, PCs with other amounts of RAM and Claude Code itself were not tested.
+
 ## Release 1.0.8
 
 On Windows, the core suite passed 20 tests with five optional integrations skipped because their fixtures were unavailable. Browser UI journeys and packaged Electron tests passed. The packaged app reused synthetic cache entries from the default and custom cache locations, retained the library after restart, fell back to download for a damaged entry, and blocked a download with insufficient disk space. The 1.0.8 installer upgraded a clean 1.0.7 installation in a temporary directory, and the uninstaller removed the test installation and shortcuts.

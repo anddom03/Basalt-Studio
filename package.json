@@ -1,7 +1,7 @@
 {
   "name": "basalt-studio",
   "productName": "Basalt Studio",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "description": "Local model manager and chat for Basalt",
   "main": "desktop/main.cjs",

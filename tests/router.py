@@ -24,7 +24,8 @@ for m in config["models"]:
     tok = ByteTokenizer()
     engine = SwapEngine(tok, m["alias"], events)
     engine.model_path = m["model"]
-    services.append(Service(engine, tok, ChatTemplate.from_file(TEMPLATE), model_name=m["alias"]))
+    services.append(Service(engine, tok, ChatTemplate.from_file(TEMPLATE), model_name=m["alias"],
+                            fit_max_tokens=m["fit-max-tokens"]))
 router = Router(services)
 if "--api-key-file" in sys.argv:
     router.shared.api_key = Path(sys.argv[sys.argv.index("--api-key-file") + 1]).read_text().strip()

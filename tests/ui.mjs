@@ -19,9 +19,11 @@ try {
   });
   await page.addInitScript((packs) => {
     const state = {
-      version: "0.10.0",
-      versions: ["0.10.0", "0.9.0"],
-      installedVersions: ["0.10.0"],
+      version: "0.11.0",
+      versions: ["0.11.0", "0.10.0", "0.9.0"],
+      recommended: "0.11.0",
+      installedVersions: ["0.11.0"],
+      windows: true,
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
@@ -57,6 +59,13 @@ try {
                 },
               },
             };
+          case "updates":
+            window.updateChecks = (window.updateChecks || 0) + 1;
+            return { data: { tag: "v9.9.9", newer: true } };
+          case "engineUpdates":
+            state.versions = ["0.12.0", ...state.versions];
+            update();
+            return { data: "0.12.0" };
           case "copy":
             window.copied = arg;
             return { data: true };
@@ -131,6 +140,7 @@ try {
             state.engine = { phase: "idle" };
             break;
           case "chat":
+            window.sent = arg.messages;
             window.listener({
               delta: {
                 requestId: arg.requestId,
@@ -221,7 +231,40 @@ try {
   await click("Reset accent");
   await page.getByLabel("Engine version").selectOption("0.9.0");
   await button("Install and switch").waitFor();
-  await page.getByLabel("Engine version").selectOption("0.10.0");
+  await page.getByLabel("Engine version").selectOption("0.11.0");
+  const options = () =>
+    page.getByLabel("Engine version").locator("option").allTextContents();
+  assert.deepEqual(await options(), [
+    "0.11.0 · Recommended · installed",
+    "0.10.0 · Legacy",
+    "0.9.0 · Legacy",
+  ]);
+  await click("Check for engine updates");
+  await page.getByText("Basalt 0.12.0 available").waitFor();
+  assert.equal((await options())[0], "0.12.0 · New");
+  assert.equal(await page.getByLabel("Engine version").inputValue(), "0.12.0");
+  await button("Install and switch").waitFor();
+  await shot("engine");
+  await page.getByLabel("Engine version").selectOption("0.11.0");
+  // Studio must not contact GitHub until the user turns this on.
+  const auto = page.getByLabel("Check GitHub at startup and once a day");
+  assert.equal(await auto.isChecked(), false);
+  assert.equal(await page.evaluate(() => window.updateChecks), undefined);
+  await auto.check();
+  await page.getByText(/v9\.9\.9 available/).waitFor();
+  assert.equal(await page.evaluate(() => window.updateChecks), 1);
+  await click("Dismiss");
+  await auto.uncheck();
+  // The Mistral 5 workaround changes nothing until the user turns it on.
+  const spare = page.getByLabel("Leave more free RAM for Mistral 5 Nano");
+  const saved = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("prefs")).spareRam);
+  assert.equal(await spare.isChecked(), false);
+  await spare.check();
+  assert.equal(await saved(), true);
+  await shot("experimental");
+  await spare.uncheck();
+  assert.equal(await saved(), false);
   await click("Models");
   await click("Check fit");
   await click("Estimate RAM and VRAM");
@@ -248,6 +291,25 @@ try {
   await page.getByText("32.6 tok/s").waitFor();
   await page.getByLabel("Copy message").last().click();
   assert.match(await page.evaluate(() => window.copied), /Test reply/);
+  // Reasoning goes back with short chats and is left out once it could crowd
+  // the context (8192 tokens here).
+  const reasoningSent = async (text) => {
+    await page.getByLabel("Message", { exact: true }).fill(text);
+    await click("Send");
+    await button("Stop").waitFor();
+    const sent = await page.evaluate(() => {
+      window.finishReply();
+      return window.sent;
+    });
+    await button("Send").waitFor();
+    return sent.map((m) => m.reasoning_content);
+  };
+  assert.deepEqual(await reasoningSent("Continue"), [
+    undefined,
+    "Sample reasoning.",
+    undefined,
+  ]);
+  assert.ok((await reasoningSent("x".repeat(13000))).every((r) => !r));
   await click("Monitor");
   await page.getByText("On demand").waitFor();
   assert.equal(await button("Copy API key").count(), 0);
@@ -268,6 +330,25 @@ try {
     .getByText("Delete chat", { exact: true })
     .click();
   assert.equal(await page.getByText("No chats yet").count(), 1);
+  // The old 2048-token default is raised once. Values people chose are kept.
+  const limitAfter = async (prefs) => {
+    await page.evaluate(
+      (p) => localStorage.setItem("prefs", JSON.stringify(p)),
+      prefs,
+    );
+    await page.reload();
+    await click("Settings");
+    return page.getByLabel("Maximum output tokens").inputValue();
+  };
+  assert.equal(await limitAfter({ maxTokens: 2048 }), "16384");
+  assert.equal(await limitAfter({ maxTokens: 4096 }), "4096");
+  assert.equal(await limitAfter({ maxTokens: 2048, revision: 1 }), "2048");
+  await page.getByLabel("Maximum output tokens").fill("");
+  await page.getByLabel("Temperature", { exact: true }).focus();
+  assert.equal(
+    await page.getByLabel("Maximum output tokens").inputValue(),
+    "16384",
+  );
   assert.deepEqual(errors, []);
   console.log("UI journeys passed");
 } finally {

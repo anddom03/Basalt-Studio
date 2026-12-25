@@ -1,4 +1,5 @@
 const fs = require("node:fs/promises");
+const { existsSync, mkdirSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { inspect } = require("./engine.cjs");
 const key = (file) =>
@@ -23,7 +24,41 @@ function preferences(saved) {
       saved.imports ??
       saved.items.filter((m) => !inside(saved.dir, m.file)).map((m) => m.file),
     hidden: saved.hidden ?? [],
+    portable: saved.portable ?? false,
   };
+}
+// The installer writes Uninstall.exe beside the app. The ZIP does not have it.
+function portableRoot(exe) {
+  const dir = path.dirname(exe);
+  return existsSync(path.join(dir, "Uninstall.exe")) ? null : dir;
+}
+function hasPacks(dir) {
+  try {
+    return readdirSync(dir, { recursive: true }).some((name) =>
+      /\.basalt(\.part)?$/i.test(name),
+    );
+  } catch (e) {
+    // Leave a folder alone if it exists and cannot be read.
+    return e.code !== "ENOENT";
+  }
+}
+// The portable app (root is its folder) keeps models beside itself. A folder the
+// user picked, or a default folder that already holds models, stays put.
+function placeModels(locations, home, root) {
+  const name = "Basalt Models";
+  const { dir, portable } = locations;
+  const standard = path.join(home, name);
+  // The portable folder was moved or deleted since the last run.
+  const gone = portable && !existsSync(dir);
+  const unused = root && key(dir) === key(standard) && !hasPacks(dir);
+  if (!gone && !unused) return locations;
+  try {
+    const next = path.join(root ?? home, name);
+    mkdirSync(next, { recursive: true });
+    return { ...locations, dir: next, portable: !!root };
+  } catch {
+    return locations; // For example a write-protected folder.
+  }
 }
 async function scan(settings, signal) {
   const { dir, imports, hidden } = settings;
@@ -74,4 +109,11 @@ async function scan(settings, signal) {
   );
   return { dir, items, skipped, partials, unavailable };
 }
-module.exports = { key, inside, scan, preferences };
+module.exports = {
+  key,
+  inside,
+  scan,
+  preferences,
+  portableRoot,
+  placeModels,
+};

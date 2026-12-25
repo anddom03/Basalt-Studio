@@ -1,8 +1,22 @@
 # Basalt Studio changelog
 
-## Unreleased
+## 1.0.9 custom
 
-- Use Basalt 0.11.0 as the recommended engine; 0.10.0 and 0.9.0 stay selectable.
+- Named launch presets from `presets.json`, with optional autostart.
+- Engines unpacked outside Studio (`studio-extras.json`) appear as Local versions.
+- Starting a preset updates OpenCode, and switching engines updates AI-Manager.
+
+## 1.0.9
+
+- The portable ZIP now keeps downloaded models in a `Basalt Models` folder beside **Basalt Studio.exe**. A folder you chose, or a default folder that already holds models, stays in use. The installed app is unchanged.
+- Install Basalt 0.11.0, now the recommended engine. After updating Studio, your current engine stays selected until you switch in Settings.
+- Choose **Settings → Check for engine updates** to find and install later Basalt releases without waiting for a new Studio version.
+- New experimental setting, off by default: **Settings → Leave more free RAM for Mistral 5 Nano**. It may help with a Basalt engine problem where chats stop with a low RAM error after a few replies on PCs where the model does not fit in memory.
+- Replies can use up to 16384 tokens by default, up from 2048, which reasoning models could spend before answering. If you still had 2048, it is raised once. Other values are kept.
+- **Auto** context gives Mistral 5 Nano up to 64K. With Basalt 0.10.0 it was limited to 8K.
+- Replies start faster in long chats with models that think before answering. Studio sends earlier reasoning back, so the model usually does not have to read its last reply again.
+- Clearer messages when a chat is full or Windows runs low on memory.
+- Automatic Studio update checks are now off by default. If you never changed this setting, they turn off after updating. Turn them on under **Settings → Studio updates**.
 
 ## 1.0.8
 

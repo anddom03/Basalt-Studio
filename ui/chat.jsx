@@ -106,7 +106,26 @@ function toAPI(m) {
         { type: "image_url", image_url: { url: m.image } },
       ]
     : m.text;
-  return { role: m.role, content };
+  return {
+    role: m.role,
+    content,
+    ...(m.thinking && { reasoning_content: m.thinking }),
+  };
+}
+// Sending reasoning back lets Basalt reuse the whole previous reply instead of
+// reading it again. Models that do not want it leave it out of the prompt.
+// Send only the answers once a full reply might no longer fit. Three bytes a
+// token is a cautious estimate for prose, code and non-Latin text.
+function toHistory(messages, context = 0, maxTokens) {
+  const encoder = new TextEncoder();
+  const bytes = messages.reduce(
+    (n, m) => n + encoder.encode(m.text + (m.thinking || "")).length,
+    0,
+  );
+  const keep = bytes / 3 + Math.min(maxTokens, context / 2) < context;
+  return messages
+    .filter((m) => m.role === "user" || m.text)
+    .map((m) => toAPI(keep ? m : { ...m, thinking: "" }));
 }
 export function Chat({
   s,
@@ -158,9 +177,7 @@ export function Chat({
       notice("Load with Vision enabled or start a new chat.");
       return;
     }
-    const messages = previous
-      .filter((m) => m.role === "user" || m.text)
-      .map(toAPI);
+    const messages = toHistory(previous, e.context, prefs.maxTokens);
     if (prefs.prompt.trim())
       messages.unshift({ role: "system", content: prefs.prompt.trim() });
     const answer = {

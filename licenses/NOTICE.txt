@@ -1,4 +1,4 @@
-Basalt Studio 1.0.8
+Basalt Studio 1.0.9
 
 This independent application adapts the app shell, navigation, controls,
 icons, onboarding illustration and monitoring charts from Niko1221/Strata
@@ -10,7 +10,8 @@ The engine comes from jesdga95/basalt v0.11.0, commit
 Source https://github.com/jesdga95/basalt
 The optional legacy engines are v0.10.0, commit
 a4cfc94f798402d9895a55a68fdd3fafcc6ec429, and v0.9.0, commit
-e013a79b3a598630784c716f058a0db1185e9f2e. Each engine ships its own notices.
+e013a79b3a598630784c716f058a0db1185e9f2e. Studio can also install newer
+releases published in the same repository. Each engine ships its own notices.
 The catalog uses the public repositories linked from the Basalt model
 guides. Each model retains its own terms. Check the linked model card.
 

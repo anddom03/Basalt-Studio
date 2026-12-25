@@ -19,9 +19,12 @@ const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
 const { cachedPacks, reuseCachedPack } = require("./hf-cache.cjs");
 const {
+  repo,
   version: preferred,
-  versions,
+  versions: pinnedVersions,
+  setFound,
   releaseFor,
+  folderFor,
   installed,
   usable,
   install,
@@ -31,15 +34,27 @@ const {
 const {
   readJson,
   localEngines,
-  compare,
   presetConfig,
   loadPresets,
   setAutostart,
   syncOpencode,
   syncAiManager,
 } = require("./presets.cjs");
+const {
+  compare,
+  findEngines,
+  readFound,
+  startingEngine,
+} = require("./engine-updates.cjs");
 const { packs, lookup, validateRemote, urlFor } = require("./catalog.cjs");
-const { key, inside, preferences, scan } = require("./library.cjs");
+const {
+  key,
+  inside,
+  preferences,
+  scan,
+  portableRoot,
+  placeModels,
+} = require("./library.cjs");
 let extra = [],
   locations,
   scanner;
@@ -74,6 +89,8 @@ const profile = path.join(
   "Basalt Studio",
 );
 const versionPath = path.join(profile, "runtime-version.json");
+const enginesPath = path.join(profile, "engine-releases.json");
+let versions = pinnedVersions;
 // studio-extras.json: { enginesDir, opencodeConfig, aiManagerSettings }
 const extrasPath = path.join(profile, "studio-extras.json");
 const presetsPath = path.join(profile, "presets.json");
@@ -99,6 +116,18 @@ function reloadExtras() {
     presets = [];
     presetError = e.message;
   }
+}
+function useFound(releases) {
+  setFound(releases);
+  // Drop an older find once Studio recommends something newer, unless in use.
+  const extra = releases
+    .map((r) => r.version)
+    .filter(
+      (v) =>
+        !pinnedVersions.includes(v) &&
+        (compare(v, preferred) > 0 || isReady(rootFor(v))),
+    );
+  versions = [...pinnedVersions, ...extra].sort((a, b) => compare(b, a));
 }
 let version = preferred,
   root = rootFor(version);
@@ -201,6 +230,7 @@ const snapshot = () => ({
   })),
   presetError,
   enginesDir: extras.enginesDir ?? null,
+  recommended: preferred,
   library,
   engine: engine.state,
   logs: engine.logs.slice(-50),
@@ -420,6 +450,20 @@ async function run(name, arg) {
       const { tag_name } = await response.json();
       return { tag: tag_name, newer: newer(app.getVersion(), tag_name) };
     }
+    case "engineUpdates": {
+      const latest = await findEngines(repo, preferred);
+      // Keep an installed engine usable if its release is later withdrawn.
+      const kept = readFound(enginesPath, repo, preferred).filter(
+        (old) =>
+          !latest.some((r) => r.version === old.version) &&
+          installed(path.join(profile, folderFor(old.version))),
+      );
+      const releases = [...latest, ...kept];
+      save(enginesPath, { repo, releases });
+      useFound(releases);
+      update();
+      return versions[0];
+    }
     case "exportSettings":
     case "exportChat": {
       const chat = name === "exportChat";
@@ -537,6 +581,7 @@ async function run(name, arg) {
       });
       if (!result.canceled && !task && !queue.length) {
         locations.dir = result.filePaths[0];
+        locations.portable = false;
         save(settings, locations);
         free = null;
         library = { dir: locations.dir, items: [] };
@@ -610,7 +655,7 @@ async function run(name, arg) {
       const signal = AbortSignal.timeout(60000);
       let memory = await plan(root, model, signal);
       if (!model["max-context"]) {
-        model["max-context"] = contextFor(memory) ?? 8192;
+        model["max-context"] = contextFor(memory, memory.arch) ?? 8192;
         memory = await plan(root, model, signal);
       }
       return { memory, parts: pack.parts, guard: model["ram-reserve-mib"] };
@@ -784,15 +829,22 @@ async function run(name, arg) {
 async function boot() {
   fs.mkdirSync(chats, { recursive: true });
   reloadExtras();
-  if (fs.existsSync(versionPath)) {
-    const selected = JSON.parse(fs.readFileSync(versionPath, "utf8"));
-    if (allVersions().includes(selected)) version = selected;
-  }
+  useFound(readFound(enginesPath, repo, preferred));
+  const selected = fs.existsSync(versionPath)
+    ? JSON.parse(fs.readFileSync(versionPath, "utf8"))
+    : null;
+  version = startingEngine(selected, allVersions(), preferred, (v) =>
+    isReady(rootFor(v)),
+  );
   root = rootFor(version);
   const stored = fs.existsSync(settings)
     ? JSON.parse(fs.readFileSync(settings, "utf8"))
     : { dir: path.join(app.getPath("home"), "Basalt Models"), items: [] };
-  locations = preferences(stored);
+  locations = placeModels(
+    preferences(stored),
+    app.getPath("home"),
+    windows && app.isPackaged ? portableRoot(process.execPath) : null,
+  );
   library = { dir: locations.dir, items: [] };
   if (!fs.existsSync(settings)) fs.mkdirSync(library.dir, { recursive: true });
   ready = isReady(root);

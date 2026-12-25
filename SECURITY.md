@@ -10,7 +10,9 @@ Never post API keys, unedited configuration files, chats, model weights, persona
 
 ## Update checks and exports
 
-Studio checks the GitHub releases API on Windows at app startup and daily by default. GitHub receives normal request metadata including your IP address. This request contains no chats, keys or model inventory. Turn it off under Settings → Studio updates. Download updates manually from the project release page.
+Automatic update checks are off by default. If you turn them on under Settings → Studio updates, Studio checks the GitHub releases API on Windows at app startup and daily. **Check now** and **Check for engine updates** contact GitHub once each time. GitHub receives normal request metadata including your IP address. These requests contain no chats, keys or model inventory. Download Studio updates manually from the project release page.
+
+Studio pins the size and SHA-256 digest of the engine versions it ships with. For engines released later, it uses the size and digest that GitHub reports for the Basalt release. That detects a damaged download but relies on GitHub and the Basalt project, with no review by Studio.
 
 Settings exports contain hardware and generation preferences. Chat exports contain readable conversation text. Neither file is encrypted. Review them before sharing.
 
