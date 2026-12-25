@@ -23,6 +23,7 @@ import {
 import { Chat } from "./chat";
 import { Models, Setup } from "./models";
 import { Settings, Monitor } from "./system";
+import { Presets } from "./presets";
 
 const empty = () => ({ id: crypto.randomUUID(), title: "", messages: [] });
 const defaults = {
@@ -51,6 +52,7 @@ function loadPrefs() {
 }
 const pages = [
   ["Models", "models"],
+  ["Presets", "sliders"],
   ["Download models", "download"],
   ["Monitor", "activity"],
   ["Settings", "settings"],
@@ -404,9 +406,11 @@ function App() {
                 ? "Get started"
                 : page === "Models" || page === "Download models"
                   ? "Model manager"
-                  : page === "Monitor"
-                    ? "System activity"
-                    : "Preferences"}
+                  : page === "Presets"
+                    ? "Launch presets"
+                    : page === "Monitor"
+                      ? "System activity"
+                      : "Preferences"}
           </strong>
           {page === "Chat" ? (
             e.online ? (
@@ -444,7 +448,8 @@ function App() {
               </button>
             )
           ) : (
-            page !== "Monitor" && <Status engine={e} />
+            page !== "Monitor" &&
+            page !== "Presets" && <Status engine={e} />
           )}
           {page === "Chat" && chat.messages.length > 0 && (
             <Btn
@@ -458,7 +463,7 @@ function App() {
               Export
             </Btn>
           )}
-          {active && page !== "Monitor" && (
+          {active && page !== "Monitor" && page !== "Presets" && (
             <IconBtn name="stop" title="Stop API" onClick={() => run("stop")} />
           )}
           {active && page !== "Chat" && (
@@ -502,6 +507,7 @@ function App() {
             packs={packs}
           />
         )}
+        {page === "Presets" && <Presets {...shared} />}
         {page === "Settings" && <Settings {...shared} />}
         {page === "Monitor" && <Monitor {...shared} samples={samples} />}
         <Chat

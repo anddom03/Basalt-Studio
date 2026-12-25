@@ -2,6 +2,8 @@
 
 ## 1.0.9 custom
 
+- Presets have their own page with the active preset on top, agent and context
+  details, notes on hover and one-step switching.
 - Named launch presets from `presets.json`, with optional autostart.
 - Engines unpacked outside Studio (`studio-extras.json`) appear as Local versions.
 - Starting a preset updates OpenCode, and switching engines updates AI-Manager.

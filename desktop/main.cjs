@@ -227,6 +227,9 @@ const snapshot = () => ({
     models: (p.models ?? []).map((m) => m.alias),
     context:
       p.models?.[0]?.["max-context"] ?? p.engineOptions?.["max-context"] ?? null,
+    agents:
+      p.models?.[0]?.["max-running"] ?? p.engineOptions?.["max-running"] ?? null,
+    images: !!p.models?.[0]?.vision,
   })),
   presetError,
   enginesDir: extras.enginesDir ?? null,
@@ -380,12 +383,14 @@ function useEngine(target) {
     engine.log("AI-Manager sync failed: " + e.message + "\n");
   }
 }
-async function startPreset(id) {
+async function startPreset(arg) {
+  const { id, replace = false } = typeof arg === "string" ? { id: arg } : arg;
   const preset = presets.find((p) => p.id === id);
   if (!preset) throw Error("Unknown preset.");
   if (task && !job?.model) throw Error("Wait for the current task to finish.");
-  if (engine.child || engine.starting)
-    throw Error("Stop the current server first.");
+  if (engine.starting) throw Error("Wait until the current start finishes.");
+  if (engine.child && !replace) throw Error("Stop the current server first.");
+  // Validate everything before the running server is stopped.
   const cfg = presetConfig(preset);
   if (preset.engine && preset.engine !== version) {
     if (
@@ -395,6 +400,10 @@ async function startPreset(id) {
       throw Error(
         "Preset " + preset.name + " needs Basalt " + preset.engine + ".",
       );
+  }
+  if (!ready) throw Error("Set up the Basalt engine first.");
+  if (engine.child) engine.stop();
+  if (preset.engine && preset.engine !== version) {
     if (engine.closing) await engine.closing;
     useEngine(preset.engine);
   }

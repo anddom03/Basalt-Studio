@@ -27,6 +27,30 @@ try {
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
+      presets: [
+        {
+          id: "android",
+          name: "Android Dev",
+          description: "For Android work",
+          port: 8081,
+          autostart: false,
+          models: ["Qwen4-35B-A3B"],
+          context: 230000,
+          agents: 2,
+          images: true,
+        },
+        {
+          id: "glimmer",
+          name: "Glimmer 1.5 - 1 agent",
+          description: "Close Android emulators first",
+          port: 8081,
+          autostart: false,
+          models: ["Muse-Glimmer-1.5-30B"],
+          context: 131072,
+          agents: 1,
+          images: true,
+        },
+      ],
       logs: [],
       device: { gpus: [], time: Date.now(), total: 2 ** 36, free: 2 ** 35 },
       free: 2 ** 39,
@@ -62,6 +86,19 @@ try {
           case "updates":
             window.updateChecks = (window.updateChecks || 0) + 1;
             return { data: { tag: "v9.9.9", newer: true } };
+          case "presetAutostart":
+            for (const p of state.presets)
+              p.autostart = p.id === arg && !p.autostart;
+            break;
+          case "startPreset":
+            (window.presetStarts ??= []).push(arg);
+            state.engine = {
+              phase: "ready",
+              online: true,
+              preset: arg.id ?? arg,
+              models: [],
+            };
+            break;
           case "engineUpdates":
             state.versions = ["0.12.0", ...state.versions];
             update();
@@ -318,6 +355,34 @@ try {
   await click("Switch theme");
   await shot("monitor");
   await click("Stop API");
+  await click("Presets");
+  const tip = page.getByText("Close Android emulators first");
+  assert.equal(await tip.isVisible(), false);
+  await button("About Glimmer 1.5 - 1 agent").hover();
+  assert.equal(await tip.isVisible(), true);
+  await shot("presets-idle");
+  await click("Start Android Dev");
+  await page.getByText("230K shared").waitFor();
+  await page.getByText("128K context").waitFor();
+  await page
+    .getByRole("switch", { name: "Start Android Dev with Studio" })
+    .click();
+  await page.locator('.presetActive [aria-checked="true"]').waitFor();
+  await click("Switch to Glimmer 1.5 - 1 agent");
+  await click("Cancel");
+  await button("About Android Dev").hover();
+  await shot("presets");
+  await click("Switch theme");
+  await shot("presets-other-theme");
+  await click("Switch theme");
+  await click("Switch to Glimmer 1.5 - 1 agent");
+  await click("Switch preset");
+  await page.locator(".presetActive").getByText("Glimmer").first().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.presetStarts), [
+    "android",
+    { id: "glimmer", replace: true },
+  ]);
+  await click("Stop");
   await click("Settings");
   await shot("settings");
   await click("Models");
