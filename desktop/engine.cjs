@@ -9,6 +9,7 @@ const { bin, childOptions, terminate } = require("./runtime.cjs");
 const { apiDefaults, aliases, autoContext } = require("./api.cjs");
 
 const { serverStatus, chatTarget } = require("./status.cjs");
+const { presetConfig } = require("./presets.cjs");
 
 function inspect(file) {
   function header(name) {
@@ -69,6 +70,8 @@ function validInt(value, low, high, key) {
   return value;
 }
 function config(file, prefs, additional = []) {
+  // A preset is a complete, hand-tuned Basalt config: use it as written.
+  if (prefs.preset) return presetConfig(prefs.preset);
   const { gpu, context, kv, port, vision } = prefs;
   if (
     !/^\d{1,2}(,\d{1,2})*$/.test(gpu) ||
@@ -237,6 +240,7 @@ class Engine {
       auth,
       applied: { context, kv, vision, ramGuard: prefs.ramGuard ?? 2048 },
       refreshing: !!resume,
+      preset: prefs.preset?.id ?? null,
     };
     this.onChange();
     try {
@@ -274,7 +278,7 @@ class Engine {
           this.state.models.find((m) => m.id === resume.chatId)?.file ?? null;
       }
       this.onChange();
-      if (cfg.models.some((m) => !m["max-context"])) {
+      if (!prefs.preset && cfg.models.some((m) => !m["max-context"])) {
         for (const model of cfg.models) {
           if (model["max-context"]) continue;
           controller.signal.throwIfAborted();
@@ -390,6 +394,12 @@ class Engine {
       throw Error("Wait for the API to be ready.");
     if (this.request) throw Error("Wait for the current reply to finish.");
     const launch = this.launch;
+    if (launch?.prefs.preset)
+      throw Error(
+        "Preset " +
+          launch.prefs.preset.name +
+          " is running. Edit presets.json and start it again to change settings.",
+      );
     const prefs = {
       ...launch.prefs,
       context,

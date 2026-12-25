@@ -49,7 +49,12 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
                   >
                     {s.versions.map((v, i) => (
                       <option key={v} value={v}>
-                        {v} · {i ? "Legacy" : "Recommended"}
+                        {v} ·{" "}
+                        {s.localVersions?.includes(v)
+                          ? "Local"
+                          : i
+                            ? "Legacy"
+                            : "Recommended"}
                         {s.installedVersions.includes(v) ? " · installed" : ""}
                       </option>
                     ))}
@@ -72,6 +77,21 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
                 Legacy builds may lack support for newer packs. Allow 2 GiB free
                 for setup.
               </p>
+              <div className="row wrap">
+                <p className="small grow">
+                  Local engines:{" "}
+                  {s.enginesDir
+                    ? s.enginesDir +
+                      " (unpack basalt-vX.Y.Z-windows-x64 there, then Reload)"
+                    : "not set"}
+                </p>
+                <Btn size="sm" onClick={() => run("openPresets", "extras")}>
+                  Edit paths
+                </Btn>
+                <Btn size="sm" onClick={() => run("reloadPresets")}>
+                  Reload
+                </Btn>
+              </div>
             </>
           )}
           <Hardware s={s} run={run} />
@@ -394,6 +414,66 @@ function Metric({ label, unit, values, timestamps, max }) {
     </div>
   );
 }
+function Presets({ s, run }) {
+  const e = s.engine;
+  const busy = running(e) || (!!s.job && !s.job.model);
+  return (
+    <section className="st-card">
+      <div className="row wrap">
+        <Icon name="engine" />
+        <h2 className="grow">Presets</h2>
+        <Btn size="sm" onClick={() => run("openPresets")}>
+          Edit presets
+        </Btn>
+        <Btn size="sm" onClick={() => run("reloadPresets")}>
+          Reload
+        </Btn>
+      </div>
+      {s.presetError && <p className="small">{s.presetError}</p>}
+      {!s.presets?.length && !s.presetError && (
+        <p className="small">
+          No presets. Edit presets.json to add hand-tuned Basalt configs.
+        </p>
+      )}
+      {s.presets?.map((p) => (
+        <div className="row wrap" key={p.id}>
+          <div className="grow">
+            <strong>{p.name}</strong>
+            {e.preset === p.id && running(e) ? " · running" : ""}
+            <div className="small">
+              {[
+                p.models.join(", "),
+                p.context && Math.round(p.context / 1000) + "k context",
+                "port " + p.port,
+                p.engine && "Basalt " + p.engine,
+                p.description,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          </div>
+          <label className="small">
+            <input
+              type="checkbox"
+              checked={p.autostart}
+              onChange={() => run("presetAutostart", p.id)}
+            />{" "}
+            Start with Studio
+          </label>
+          <Btn
+            size="sm"
+            variant="primary"
+            icon="play"
+            disabled={busy}
+            onClick={() => run("startPreset", p.id)}
+          >
+            Start
+          </Btn>
+        </div>
+      ))}
+    </section>
+  );
+}
 export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
   const [unloading, setUnloading] = useState(null);
   const bench = s.benchmark;
@@ -425,6 +505,7 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
             </Btn>
           )}
         </div>
+        <Presets s={s} run={run} />
         {e.online && (
           <section className="st-card">
             <div className="row wrap">

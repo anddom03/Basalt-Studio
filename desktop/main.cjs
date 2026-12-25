@@ -23,10 +23,21 @@ const {
   versions,
   releaseFor,
   installed,
+  usable,
   install,
   doctor,
   hardware,
 } = require("./runtime.cjs");
+const {
+  readJson,
+  localEngines,
+  compare,
+  presetConfig,
+  loadPresets,
+  setAutostart,
+  syncOpencode,
+  syncAiManager,
+} = require("./presets.cjs");
 const { packs, lookup, validateRemote, urlFor } = require("./catalog.cjs");
 const { key, inside, preferences, scan } = require("./library.cjs");
 let extra = [],
@@ -63,7 +74,32 @@ const profile = path.join(
   "Basalt Studio",
 );
 const versionPath = path.join(profile, "runtime-version.json");
-const rootFor = (v) => path.join(profile, releaseFor(v).folder);
+// studio-extras.json: { enginesDir, opencodeConfig, aiManagerSettings }
+const extrasPath = path.join(profile, "studio-extras.json");
+const presetsPath = path.join(profile, "presets.json");
+let extras = {},
+  local = {},
+  presets = [],
+  presetError = null;
+const allVersions = () =>
+  [...new Set([...versions, ...Object.keys(local)])].sort((a, b) =>
+    compare(b, a),
+  );
+const isLocal = (r) => Object.values(local).includes(r);
+const isReady = (r) => (isLocal(r) ? usable(r) : installed(r));
+const rootFor = (v) =>
+  local[v] ?? path.join(profile, releaseFor(v).folder);
+function reloadExtras() {
+  extras = readJson(extrasPath, {});
+  local = localEngines(extras.enginesDir);
+  try {
+    presets = loadPresets(presetsPath);
+    presetError = null;
+  } catch (e) {
+    presets = [];
+    presetError = e.message;
+  }
+}
 let version = preferred,
   root = rootFor(version);
 const chats = path.join(profile, "chats");
@@ -149,8 +185,22 @@ const snapshot = () => ({
   checks,
   ready,
   version,
-  versions,
-  installedVersions: versions.filter((v) => installed(rootFor(v))),
+  versions: allVersions(),
+  installedVersions: allVersions().filter((v) => isReady(rootFor(v))),
+  localVersions: Object.keys(local),
+  presets: presets.map((p) => ({
+    id: p.id,
+    name: p.name ?? p.id,
+    description: p.description ?? "",
+    engine: p.engine ?? null,
+    port: p.port,
+    autostart: !!p.autostart,
+    models: (p.models ?? []).map((m) => m.alias),
+    context:
+      p.models?.[0]?.["max-context"] ?? p.engineOptions?.["max-context"] ?? null,
+  })),
+  presetError,
+  enginesDir: extras.enginesDir ?? null,
   library,
   engine: engine.state,
   logs: engine.logs.slice(-50),
@@ -280,11 +330,65 @@ function work(label, fn, model = false) {
       }
       task = null;
       job = null;
-      ready = installed(root);
+      ready = isReady(root);
       nextPack();
       update();
       void refresh();
     });
+}
+// Make target the active engine and keep the AI-Manager scripts on it.
+function useEngine(target) {
+  save(versionPath, target);
+  version = target;
+  root = rootFor(target);
+  engine = new Engine(root, profile, update);
+  ready = isReady(root);
+  try {
+    const note = syncAiManager(extras.aiManagerSettings, target, root);
+    if (note) engine.log(note + "\n");
+  } catch (e) {
+    engine.log("AI-Manager sync failed: " + e.message + "\n");
+  }
+}
+async function startPreset(id) {
+  const preset = presets.find((p) => p.id === id);
+  if (!preset) throw Error("Unknown preset.");
+  if (task && !job?.model) throw Error("Wait for the current task to finish.");
+  if (engine.child || engine.starting)
+    throw Error("Stop the current server first.");
+  const cfg = presetConfig(preset);
+  if (preset.engine && preset.engine !== version) {
+    if (
+      !allVersions().includes(preset.engine) ||
+      !isReady(rootFor(preset.engine))
+    )
+      throw Error(
+        "Preset " + preset.name + " needs Basalt " + preset.engine + ".",
+      );
+    if (engine.closing) await engine.closing;
+    useEngine(preset.engine);
+  }
+  if (!ready) throw Error("Set up the Basalt engine first.");
+  const first = cfg.models[0];
+  const prefs = {
+    preset,
+    port: cfg.server.port,
+    auth: preset.auth ?? "none",
+    context: first["max-context"] ?? cfg.engine?.["max-context"] ?? "auto",
+    kv: first.kv ?? "auto",
+    vision: !!first.vision,
+    ramGuard: first["ram-reserve-mib"],
+  };
+  const savedKey =
+    prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
+  const started = engine.start(first.model, prefs, [], [], savedKey);
+  try {
+    const note = syncOpencode(extras.opencodeConfig, preset, cfg);
+    if (note) engine.log(note + "\n");
+  } catch (e) {
+    engine.log("OpenCode sync failed: " + e.message + "\n");
+  }
+  return started;
 }
 function chatPath(id) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error("Invalid chat ID");
@@ -388,7 +492,7 @@ async function run(name, arg) {
       return work("Basalt " + target, async (signal, report) => {
         if (engine.closing) await engine.closing;
         signal.throwIfAborted();
-        if (!installed(dest)) await install(dest, signal, report, target);
+        if (!isReady(dest)) await install(dest, signal, report, target);
         signal.throwIfAborted();
         report("Checking Basalt " + target);
         const result = await doctor(dest, library.dir, [
@@ -396,10 +500,7 @@ async function run(name, arg) {
           String(arg.port),
         ]);
         signal.throwIfAborted();
-        save(versionPath, target);
-        version = target;
-        root = dest;
-        engine = new Engine(root, profile, update);
+        useEngine(target);
         checks = result;
       });
     }
@@ -407,9 +508,15 @@ async function run(name, arg) {
     case "doctor":
       return work("Basalt " + version, async (signal, report) => {
         checks = null;
-        if (name === "setup") await install(root, signal, report, version);
+        if (name === "setup") {
+          if (isLocal(root))
+            throw Error(
+              "This engine lives in " + root + ". Update it there, not here.",
+            );
+          await install(root, signal, report, version);
+        }
         signal.throwIfAborted();
-        ready = installed(root);
+        ready = isReady(root);
         report("Checking the driver, GPU and server");
         checks = await doctor(root, library.dir, ["--port", String(arg)]);
       });
@@ -531,6 +638,32 @@ async function run(name, arg) {
         arg.prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
       return engine.start(primary, arg.prefs, [], extras, savedKey);
     }
+    case "startPreset":
+      return startPreset(arg);
+    case "reloadPresets":
+      reloadExtras();
+      if (!engine.child && !engine.starting) {
+        const v = allVersions().includes(version) ? version : preferred;
+        if (rootFor(v) !== root) useEngine(v);
+      }
+      update();
+      return;
+    case "presetAutostart":
+      setAutostart(presetsPath, arg);
+      reloadExtras();
+      update();
+      return;
+    case "openPresets": {
+      const file = arg === "extras" ? extrasPath : presetsPath;
+      if (!fs.existsSync(file))
+        fs.writeFileSync(
+          file,
+          JSON.stringify(arg === "extras" ? {} : { presets: [] }, null, 2),
+        );
+      const failure = await shell.openPath(file);
+      if (failure) throw Error(failure);
+      return;
+    }
     case "refreshApi":
       return engine.refreshApi(arg);
     case "selectChat":
@@ -639,7 +772,7 @@ async function run(name, arg) {
         driver: "https://www.nvidia.com/en-us/drivers/",
         cuda: "https://docs.nvidia.com/cuda/eula/index.html",
         models:
-          "https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/index.md",
+          "https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/index.md",
       };
       if (Object.hasOwn(urls, arg)) return shell.openExternal(urls[arg]);
       return;
@@ -650,20 +783,19 @@ async function run(name, arg) {
 }
 async function boot() {
   fs.mkdirSync(chats, { recursive: true });
+  reloadExtras();
   if (fs.existsSync(versionPath)) {
     const selected = JSON.parse(fs.readFileSync(versionPath, "utf8"));
-    if (versions.includes(selected)) {
-      version = selected;
-      root = rootFor(version);
-    }
+    if (allVersions().includes(selected)) version = selected;
   }
+  root = rootFor(version);
   const stored = fs.existsSync(settings)
     ? JSON.parse(fs.readFileSync(settings, "utf8"))
     : { dir: path.join(app.getPath("home"), "Basalt Models"), items: [] };
   locations = preferences(stored);
   library = { dir: locations.dir, items: [] };
   if (!fs.existsSync(settings)) fs.mkdirSync(library.dir, { recursive: true });
-  ready = installed(root);
+  ready = isReady(root);
   engine = new Engine(root, profile, update);
   engine.removeKeyFile();
   Menu.setApplicationMenu(null);
@@ -736,4 +868,10 @@ async function boot() {
   void refresh();
   monitor = setInterval(refresh, 3000);
   await win.loadFile(entry);
+  const auto = presets.find((p) => p.autostart);
+  if (auto)
+    startPreset(auto.id).catch((e) => {
+      error = "Autostart " + (auto.name ?? auto.id) + ": " + e.message;
+      update();
+    });
 }

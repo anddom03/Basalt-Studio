@@ -75,6 +75,11 @@ test("portable preferences omit secrets and reject malformed fields", () => {
     "# Test\n\n## You\n\n[Image omitted]\n\nhello\n",
   );
 });
+test("0.11.0 is the recommended engine and earlier managed engines stay selectable", () => {
+  const { version, versions } = require("../desktop/runtime.cjs");
+  assert.equal(version, "0.11.0");
+  assert.deepEqual(versions, ["0.11.0", "0.10.0", "0.9.0"]);
+});
 test("managed engines use separate directories, fixed archive checksums and matching extraction roots", () => {
   const { releaseFor, versions } = require("../desktop/runtime.cjs");
   assert.throws(() => releaseFor("../other"));

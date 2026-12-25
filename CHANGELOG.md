@@ -1,5 +1,9 @@
 # Basalt Studio changelog
 
+## Unreleased
+
+- Use Basalt 0.11.0 as the recommended engine; 0.10.0 and 0.9.0 stay selectable.
+
 ## 1.0.8
 
 - Reuse verified matching model packs from the Hugging Face Hub cache without another download.

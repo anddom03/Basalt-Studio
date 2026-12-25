@@ -5,10 +5,11 @@ icons, onboarding illustration and monitoring charts from Niko1221/Strata
 at 1503ce9f3b2b175c7b1feb74c1f2dd5cf58656e2 (MIT, see Strata.txt).
 Source https://github.com/Niko1221/Strata
 
-The engine comes from jesdga95/basalt v0.10.0, commit
-a4cfc94f798402d9895a55a68fdd3fafcc6ec429 (MIT, see Basalt.txt).
+The engine comes from jesdga95/basalt v0.11.0, commit
+14a54d72362ff3c92d15acc19fd3054cf20bc3b6 (MIT, see Basalt.txt).
 Source https://github.com/jesdga95/basalt
-The optional legacy engine is v0.9.0, commit
+The optional legacy engines are v0.10.0, commit
+a4cfc94f798402d9895a55a68fdd3fafcc6ec429, and v0.9.0, commit
 e013a79b3a598630784c716f058a0db1185e9f2e. Each engine ships its own notices.
 The catalog uses the public repositories linked from the Basalt model
 guides. Each model retains its own terms. Check the linked model card.

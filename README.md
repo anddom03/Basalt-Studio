@@ -1,6 +1,6 @@
 # Basalt Studio
 
-![Windows x64](https://img.shields.io/badge/Windows-x64-2266aa) ![NVIDIA Blackwell](https://img.shields.io/badge/NVIDIA-Blackwell-527700) ![Basalt 0.10.0](https://img.shields.io/badge/Basalt-0.10.0-006857) [![MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
+![Windows x64](https://img.shields.io/badge/Windows-x64-2266aa) ![NVIDIA Blackwell](https://img.shields.io/badge/NVIDIA-Blackwell-527700) ![Basalt 0.11.0](https://img.shields.io/badge/Basalt-0.11.0-006857) [![MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
 **Basalt Studio** is a Windows desktop app for running large language models on your own PC. You can install the engine, download a model and start chatting without using the command line.
 
@@ -32,7 +32,7 @@ These screenshots use sample conversations and simulated hardware readings. Clic
 
 ## How it works
 
-[Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.10.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
+[Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.11.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
 
 Basalt Studio adapts the interface from [Strata](https://github.com/Niko1221/Strata). You can adjust context length and memory settings, track generation speed in tokens per second, and monitor GPU usage as you chat.
 
@@ -63,7 +63,7 @@ To keep different settings for each pack, adjust Context, KV cache, RAM guard an
 
 - **Downloads** — Confirm another download while one runs to queue it. Move a waiting item first or remove it. A pause or failure keeps the unfinished item at the front for retry. Closing Studio clears the waiting list. Partial files remain on disk.
 - **Idle unloading** — In Settings, set **Unload idle models** before starting the API. The default is Never. When the timer expires, Basalt releases the model and keeps the API available. The next request can take longer.
-- **Engine versions** — In Settings, stop the API and choose an engine. Basalt 0.10.0 is recommended. The optional 0.9.0 legacy build installs separately and may lack newer model support. Switch back by selecting the installed version.
+- **Engine versions** — In Settings, stop the API and choose an engine. Basalt 0.11.0 is recommended. The optional 0.10.0 and 0.9.0 legacy builds install separately and may lack newer model support. Switch back by selecting the installed version.
 - **Benchmark** — Load the Studio chat model and open Monitor. Run the fixed prompt with no other requests active. Compare results with the same model, engine and context. Each run requests up to 128 tokens at temperature zero. Overall speed includes prompt processing when decode timings are unavailable. The test does not save a chat.
 
 ### Personalize and export
@@ -94,7 +94,7 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 
 - If the compatibility check is inconclusive, update the NVIDIA driver and run **Settings → Run diagnostics**. An unavailable port can be changed under Settings while the server is stopped. Use **Repair installation** to re-fetch missing engine files.
 - If a load fails, check **Monitor → Engine log**. Stop the model, reduce context, disable vision or select a smaller compatible pack. Optional KV formats, vision and multiple GPUs depend on the exact model. For multiple GPUs enter comma-separated NVIDIA device numbers, primary first.
-- See the [Basalt model guides](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/index.md) and [platform documentation](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/platforms.md).
+- See the [Basalt model guides](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/index.md) and [platform documentation](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/platforms.md).
 
 ## Build and verification
 

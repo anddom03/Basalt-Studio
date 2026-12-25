@@ -6,7 +6,7 @@ const { promisify } = require("node:util");
 const execute = promisify(execFile);
 const { download, extract, space } = require("./download.cjs");
 
-const version = "0.10.0";
+const version = "0.11.0";
 const folder = "basalt-v" + version + "-windows-x64";
 const dependencies = [
   {
@@ -17,8 +17,8 @@ const dependencies = [
       "/" +
       folder +
       ".zip",
-    bytes: 98286673,
-    sha256: "4b73a23ae413702caa71bf60c27fcbc089a5cdb1756b135b4dc9d1ab848a19b6",
+    bytes: 106434979,
+    sha256: "9858b53058cb57808cb44b49049cc90360767dee3efe430eceeefa06fdb1db65",
   },
   {
     file: "cuBLAS.zip",
@@ -64,20 +64,52 @@ const installed = (root) =>
     "installed.txt",
   ].every((file) => fs.existsSync(path.join(root, file)));
 
-const childOptions = (root) => ({
-  cwd: root,
-  windowsHide: true,
-  env: {
-    ...process.env,
-    PYTHONUTF8: "1",
-    PYTHONUNBUFFERED: "1",
-    PYTHONNOUSERSITE: "1",
-    PYTHONPATH: "",
-    PYTHONHOME: "",
-    VIRTUAL_ENV: "",
-    PATH: path.join(root, "bin") + path.delimiter + process.env.PATH,
-  },
-});
+// Releases unpacked outside Studio ship without cuBLAS. Use the CUDA toolkit's.
+function cudaBin() {
+  const bases = [
+    process.env.CUDA_PATH,
+    path.join(
+      process.env.ProgramFiles || "C:\\Program Files",
+      "NVIDIA GPU Computing Toolkit",
+      "CUDA",
+    ),
+  ].filter(Boolean);
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(path.join(base, "bin", "x64"), path.join(base, "bin"));
+    try {
+      for (const v of fs.readdirSync(base).filter((n) => /^v13\./.test(n)).sort().reverse())
+        candidates.push(path.join(base, v, "bin", "x64"), path.join(base, v, "bin"));
+    } catch {}
+  }
+  return candidates.find((d) => fs.existsSync(path.join(d, "cublas64_13.dll"))) ?? null;
+}
+const hasCublas = (root) =>
+  fs.existsSync(path.join(root, "bin", "cublas64_13.dll"));
+// An external release is usable when its Python env exists and cuBLAS is found.
+const usable = (root) =>
+  ["bin/basalt.exe", "serve/config.py", ".venv/Scripts/python.exe"].every(
+    (file) => fs.existsSync(path.join(root, file)),
+  ) && (hasCublas(root) || !!cudaBin());
+const childOptions = (root) => {
+  const dirs = [path.join(root, "bin")];
+  const cuda = hasCublas(root) ? null : cudaBin();
+  if (cuda) dirs.push(cuda);
+  return {
+    cwd: root,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PYTHONUTF8: "1",
+      PYTHONUNBUFFERED: "1",
+      PYTHONNOUSERSITE: "1",
+      PYTHONPATH: "",
+      PYTHONHOME: "",
+      VIRTUAL_ENV: "",
+      PATH: [...dirs, process.env.PATH].join(path.delimiter),
+    },
+  };
+};
 function terminate(child) {
   if (!child?.pid || child.exitCode != null || child.signalCode != null) return;
   if (process.platform === "win32") {
@@ -93,23 +125,36 @@ function terminate(child) {
   child.kill();
 }
 
-const versions = [version, "0.9.0"];
+// Earlier releases that stay installable: version -> [zip bytes, sha256].
+const legacy = {
+  "0.10.0": [
+    98286673,
+    "4b73a23ae413702caa71bf60c27fcbc089a5cdb1756b135b4dc9d1ab848a19b6",
+  ],
+  "0.9.0": [
+    96839802,
+    "7fef245fec8d8a5e75df2b5723fc55007305eed248485e1001aec667b23b5685",
+  ],
+};
+const versions = [version, ...Object.keys(legacy)];
 function releaseFor(selected) {
   if (!versions.includes(selected)) throw Error("Unknown Basalt version.");
   if (selected === version) return { folder, dependencies, selectors };
-  const name = "basalt-v0.9.0-windows-x64";
+  const [bytes, sha256] = legacy[selected];
+  const name = "basalt-v" + selected + "-windows-x64";
   return {
     folder: name,
     dependencies: [
       {
         file: "Basalt.zip",
         url:
-          "https://github.com/jesdga95/basalt/releases/download/v0.9.0/" +
+          "https://github.com/jesdga95/basalt/releases/download/v" +
+          selected +
+          "/" +
           name +
           ".zip",
-        bytes: 96839802,
-        sha256:
-          "7fef245fec8d8a5e75df2b5723fc55007305eed248485e1001aec667b23b5685",
+        bytes,
+        sha256,
       },
       ...dependencies.slice(1),
     ],
@@ -119,8 +164,8 @@ function releaseFor(selected) {
     ],
   };
 }
-async function install(root, signal, report, version = "0.10.0") {
-  const { dependencies, selectors } = releaseFor(version);
+async function install(root, signal, report, selected = version) {
+  const { dependencies, selectors } = releaseFor(selected);
   await fs.promises.mkdir(root, { recursive: true });
   const cache = path.join(root, "downloads");
   if ((await space(root)) < 2 * 2 ** 30)
@@ -165,7 +210,7 @@ async function install(root, signal, report, version = "0.10.0") {
   }
   signal.throwIfAborted();
   report("Finishing setup");
-  await fs.promises.writeFile(path.join(root, "installed.txt"), version);
+  await fs.promises.writeFile(path.join(root, "installed.txt"), selected);
   if (!installed(root))
     throw new Error(
       "Runtime files are missing. Check your security software and run setup again.",
@@ -242,6 +287,8 @@ module.exports = {
   selectors,
   bin,
   installed,
+  usable,
+  cudaBin,
   childOptions,
   terminate,
   install,
